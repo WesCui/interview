@@ -1,0 +1,314 @@
+from pydantic import BaseModel, Field, model_validator
+from typing import Literal, Optional, Any
+import json
+import os
+
+from core.logger import get_logger
+
+logger = get_logger(__name__)
+import shutil
+import threading
+
+logger = get_logger(__name__)
+
+_BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CONFIG_FILE = os.environ.get("IA_CONFIG_PATH") or os.path.join(_BACKEND_DIR, "config.json")
+CONFIG_EXAMPLE = os.path.join(_BACKEND_DIR, "config.example.json")
+
+
+class ModelConfig(BaseModel):
+    name: str = "Default"
+    api_base_url: str = "https://api.openai.com/v1"
+    api_key: str = ""
+    model: str = "gpt-4o-mini"
+    supports_think: bool = False
+    supports_vision: bool = False
+    enabled: bool = True
+    think_enabled_params: dict[str, Any] = Field(default_factory=dict)
+    think_disabled_params: dict[str, Any] = Field(default_factory=dict)
+
+
+def _default_model_config() -> ModelConfig:
+    return ModelConfig(
+        name="deepseek-flash",
+        api_base_url="https://api.deepseek.com",
+        api_key="",
+        model="deepseek-flash",
+        supports_think=True,
+        supports_vision=True,
+        enabled=True,
+        think_enabled_params={"thinking": {"type": "enabled"}},
+        think_disabled_params={"thinking": {"type": "disabled"}},
+    )
+
+
+class AppConfig(BaseModel):
+    models: list[ModelConfig] = Field(default_factory=lambda: [_default_model_config()])
+    active_model: int = 0
+
+    temperature: float = 1.0
+    max_tokens: int = 4096
+    think_mode: bool = False
+    # 推理强度: off=关闭, low/medium/high/xhigh 分别对应低/中/高/超高强度推理
+    think_effort: Literal["off", "low", "medium", "high", "xhigh"] = "off"
+
+    # 语音识别：whisper=本地 faster-whisper，doubao=豆包语音识别 API
+    stt_provider: str = "doubao"
+    whisper_model: str = "base"
+    # "auto" is more robust for Chinese interview speech mixed with English terms.
+    whisper_language: str = "auto"
+    # 启动时预加载 whisper 降级模型（远程 ASR 为主引擎时，~300MB 内存换更快降级）
+    whisper_preload: bool = False
+    # 豆包语音识别 API（当 stt_provider=doubao 时使用），使用小时版 + WebSocket 双流式
+    doubao_stt_app_id: str = ""
+    doubao_stt_access_token: str = ""
+    # 新版控制台 API Key（优先于 app_id + access_token）
+    doubao_stt_api_key: str = ""
+    # 资源 ID：豆包流式语音识别模型2.0 小时版
+    doubao_stt_resource_id: str = "volc.seedasr.sauc.duration"
+    # 热词表 ID：在自学习平台上传热词文件后获得；有则传入请求，没有则不传
+    doubao_stt_boosting_table_id: str = ""
+    # 通用 ASR（OpenAI-compatible multipart: POST /audio/transcriptions）
+    generic_stt_api_base_url: str = ""
+    generic_stt_api_key: str = ""
+    generic_stt_model: str = ""
+    # 自定义 HTTP header，JSON 格式如 {"X-Custom":"value"} 或每行 Key: Value
+    generic_stt_custom_headers: str = ""
+    # 实时辅助候选人麦克风 ASR：默认关闭；开启后默认本地 Whisper，避免额外远程识别成本。
+    candidate_asr_enabled: bool = False
+    candidate_stt_provider: str = "whisper"
+    candidate_whisper_model: str = ""
+    candidate_whisper_language: str = ""
+    candidate_remote_stt_enabled: bool = False
+    # 候选人真实回答上下文：下一轮问题可携带，追问时强优先，非追问时作为可忽略背景。
+    candidate_context_enabled: bool = True
+    candidate_context_wait_ms: int = 200
+    candidate_context_max_chars: int = 900
+    candidate_context_min_chars: int = 6
+    candidate_streaming_asr_enabled: bool = True
+    candidate_streaming_asr_interval_ms: int = 1500
+    # 只用于“我的麦克风”：始终共享读取；开启后冲突时会尝试更保守的采样与默认输入设备。
+    candidate_mic_compatibility_mode: bool = True
+    # Practice interviewer TTS: local browser fallback + Volcengine cloud provider
+    practice_tts_provider: str = "edge_tts"
+    edge_tts_voice_female: str = "zh-CN-XiaoxiaoNeural"
+    edge_tts_voice_male: str = "zh-CN-YunxiNeural"
+    edge_tts_rate: str = "+0%"
+    edge_tts_pitch: str = "+0Hz"
+    volcengine_tts_appkey: str = ""
+    volcengine_tts_token: str = ""
+    practice_tts_speaker_female: str = "zh_female_qingxin"
+    practice_tts_speaker_male: str = "zh_male_chunhou"
+
+    position: str = "后端开发"
+    language: str = "Python"
+    # 模拟面试候选人维度：campus_intern=校招/实习，social=社招
+    practice_audience: str = "campus_intern"
+    resume_text: Optional[str] = None
+    # 当前生效的简历对应的历史记录 id（写入 config.json；简历正文仍不入库）
+    resume_active_history_id: Optional[int] = None
+
+    auto_detect: bool = True
+    silence_threshold: float = 0.01
+    # Lower default reduces turn latency after interviewer finishes speaking.
+    silence_duration: float = 2.0
+    # 同时生成答案的最大路数（受可用模型数限制）
+    max_parallel_answers: int = 2
+    # 答案区流式输出时，距底部小于该像素则自动滚到底（调小便于手动上滑回看）
+    answer_autoscroll_bottom_px: int = 50
+    # 转写广播/入历史/自动答题：去标点后的有效字符（中英数字）至少为该值；过滤「嗯」等
+    transcription_min_sig_chars: int = 2
+    # 实时辅助：多段 ASR 合并后再写入转写/触发自动答题。上一段结束后若超过该秒数仍无新段则送出；0=关闭合并（恢复每段立即发送）
+    assist_transcription_merge_gap_sec: float = 2.0
+    # 从第一段 ASR 起最长等待（秒），超时强制送出，避免对方长停顿导致永远不触发
+    assist_transcription_merge_max_sec: float = 45.0
+    # 实时辅助：等待面试官完整说完一段话（检测到仍在讲话或语音缓冲未结束时不提前拆段送给大模型）
+    assist_wait_full_turn: bool = True
+    # 实时辅助：问句候选组在最后一条有效追问后静默超过该秒数再确认提交
+    assist_asr_confirm_window_sec: float = 0.45
+    # 实时辅助：候选问句组从第一条有效追问开始的最长等待时间
+    assist_asr_group_max_wait_sec: float = 1.2
+    # 实时辅助：确认新问句组后是否中断仍在生成的旧 ASR 回答
+    assist_asr_interrupt_running: bool = True
+    # 实时辅助：高 churn 场景下自动切短答，优先跟住最新问题
+    assist_high_churn_short_answer: bool = False
+    # 自定义发送给大模型的系统提示词（留空则使用系统默认专业 Prompt）
+    custom_system_prompt: str = ""
+    # 电脑截图区域：full=全屏，left_half/right_half/top_half/bottom_half=对应半屏
+    screen_capture_region: str = "full"
+    # 截图送入识图模型前的最长边限制；0=不缩放。默认 1600 兼顾题面可读性与 token/带宽。
+    screen_capture_max_long_edge: int = 1600
+    # 多图截图判题：最后一次截图后等待多少秒再提交整批图片
+    multi_screen_capture_idle_sec: float = 10.0
+    # 笔试模式：截屏后选择题直接输出答案，编程题直接输出代码，不做分析
+    written_exam_mode: bool = False
+    # 笔试模式下是否开启 think（深度思考），默认关闭以加快响应
+    written_exam_think: bool = False
+
+    # --- Knowledge Base (Beta) ---
+    # 路径相对 backend/ 目录解析; 默认值与 .gitignore (backend/data/kb/) 对齐。
+    kb_enabled: bool = False
+    kb_dir: str = "data/kb"
+    kb_db_path: str = "data/kb.sqlite"
+    kb_cache_dir: str = "data/kb_cache"
+    kb_top_k: int = 4
+    kb_deadline_ms: int = 150
+    kb_asr_deadline_ms: int = 80
+    # BM25 对稀疏语料区分度低 (常返回很小的分数), MVP 只靠 top_k + 排序,
+    # 将 min_score 设为 0 关闭阈值过滤; 上线后看热点 query 再调。
+    kb_min_score: float = 0.0
+    kb_chunk_max_chars: int = 800
+    kb_prompt_excerpt_chars: int = 300
+    kb_trigger_modes: list[str] = Field(
+        default_factory=lambda: ["asr_realtime", "manual_text", "written_exam"]
+    )
+    kb_file_extensions: list[str] = Field(
+        default_factory=lambda: [".md", ".txt", ".log", ".docx", ".pdf"]
+    )
+    kb_ocr_enabled: bool = False
+    kb_vision_caption_enabled: bool = False
+    kb_max_upload_bytes: int = 20 * 1024 * 1024
+    kb_recent_hits_capacity: int = 50
+    kb_asr_min_query_chars: int = 6
+
+    @model_validator(mode="after")
+    def _ensure_valid_models(self):
+        if self.stt_provider == "iflytek":
+            logger.warning(
+                "检测到已废弃的 stt_provider=iflytek；请在设置中改为 generic 或 whisper"
+            )
+        if self.candidate_stt_provider == "iflytek":
+            logger.warning(
+                "检测到已废弃的 candidate_stt_provider=iflytek；已重置为 whisper"
+            )
+            self.candidate_stt_provider = "whisper"
+        if self.candidate_stt_provider not in STT_PROVIDER_OPTIONS:
+            logger.warning(
+                "candidate_stt_provider=%r 不支持，已重置为 whisper",
+                self.candidate_stt_provider,
+            )
+            self.candidate_stt_provider = "whisper"
+        if self.candidate_stt_provider in ("doubao", "generic") and not self.candidate_remote_stt_enabled:
+            self.candidate_stt_provider = "whisper"
+        self.candidate_context_wait_ms = max(0, min(2000, int(self.candidate_context_wait_ms or 0)))
+        self.candidate_context_max_chars = max(100, min(4000, int(self.candidate_context_max_chars or 900)))
+        self.candidate_context_min_chars = max(1, min(100, int(self.candidate_context_min_chars or 6)))
+        self.candidate_streaming_asr_interval_ms = max(800, min(5000, int(self.candidate_streaming_asr_interval_ms or 1500)))
+        self.candidate_mic_compatibility_mode = bool(self.candidate_mic_compatibility_mode)
+        wl = (self.whisper_language or "").strip()
+        if wl and wl != "auto":
+            import re as _re
+            if not _re.match(r"^[a-z]{2}(-[A-Z]{2})?$", wl):
+                logger.warning(
+                    "whisper_language=%r 格式不正确，已重置为 auto (应为 ISO 639-1 码如 en/zh)", wl
+                )
+                self.whisper_language = "auto"
+        cwl = (self.candidate_whisper_language or "").strip()
+        if cwl and cwl != "auto":
+            import re as _re
+            if not _re.match(r"^[a-z]{2}(-[A-Z]{2})?$", cwl):
+                logger.warning(
+                    "candidate_whisper_language=%r 格式不正确，已重置为空（沿用 whisper_language）",
+                    cwl,
+                )
+                self.candidate_whisper_language = ""
+        if not self.models:
+            self.models = [_default_model_config()]
+        self.screen_capture_max_long_edge = max(0, min(4000, int(self.screen_capture_max_long_edge or 0)))
+        self.active_model = max(0, min(int(self.active_model), len(self.models) - 1))
+        if not getattr(self.models[self.active_model], "enabled", True):
+            for i, model in enumerate(self.models):
+                if getattr(model, "enabled", True):
+                    self.active_model = i
+                    break
+        return self
+
+    def get_active_model(self) -> ModelConfig:
+        idx = max(0, min(self.active_model, len(self.models) - 1))
+        return self.models[idx]
+
+
+_config: Optional[AppConfig] = None
+_config_lock = threading.RLock()
+
+
+def get_config() -> AppConfig:
+    global _config
+    with _config_lock:
+        if _config is None:
+            _config = _load_config()
+        return _config
+
+
+def update_config(updates: dict) -> AppConfig:
+    global _config
+    with _config_lock:
+        cfg = get_config()
+        data = cfg.model_dump()
+        for k, v in updates.items():
+            if hasattr(cfg, k):
+                data[k] = v
+        _config = AppConfig(**data)
+        _save_config(_config)
+        return _config
+
+
+def _load_config() -> AppConfig:
+    _custom_path = os.environ.get("IA_CONFIG_PATH")
+    if not os.path.exists(CONFIG_FILE):
+        if _custom_path:
+            logger.warning("IA_CONFIG_PATH=%s does not exist, using defaults", _custom_path)
+            return AppConfig()
+        if os.path.exists(CONFIG_EXAMPLE):
+            shutil.copy2(CONFIG_EXAMPLE, CONFIG_FILE)
+            print("[Config] 已从 config.example.json 创建 config.json，请填入你的 API Key")
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                raw_data = json.load(f)
+            models = raw_data.get("models") if isinstance(raw_data, dict) else None
+            if (
+                isinstance(models, list)
+                and len(models) == 1
+                and isinstance(models[0], dict)
+                and not (models[0].get("api_key") or "").strip()
+                and models[0].get("name") in ("请在 config.json 中配置", "Example-Model", "")
+                and models[0].get("model") in ("gpt-4o-mini", "")
+            ):
+                raw_data["models"] = [_default_model_config().model_dump()]
+            return AppConfig(**raw_data)
+        except Exception as e:
+            print(f"[Config] 配置文件解析失败: {e}，使用默认配置")
+    return AppConfig()
+
+
+def _save_config(cfg: AppConfig) -> bool:
+    try:
+        data = cfg.model_dump()
+        data.pop("resume_text", None)
+        cfg_dir = os.path.dirname(os.path.abspath(CONFIG_FILE))
+        if cfg_dir:
+            os.makedirs(cfg_dir, exist_ok=True)
+        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        return True
+    except Exception as e:
+        logger.warning("保存配置失败: %s", e, exc_info=True)
+        return False
+
+
+POSITION_OPTIONS = [
+    "前端开发", "后端开发", "全栈开发", "算法工程师", "测试开发",
+    "机器学习工程师", "数据开发", "DBA", "产品经理", "项目经理",
+]
+LANGUAGE_OPTIONS = [
+    "Python", "Java", "C++", "JavaScript", "TypeScript",
+    "Go", "SQL",
+]
+PRACTICE_AUDIENCE_OPTIONS = ["campus_intern", "social"]
+WHISPER_MODEL_OPTIONS = ["tiny", "base", "small", "medium", "large-v3"]
+# 语音识别引擎：whisper=本地，doubao=豆包 API，generic=OpenAI-compatible HTTP ASR
+STT_PROVIDER_OPTIONS = ["whisper", "doubao", "generic"]
+PRACTICE_TTS_PROVIDER_OPTIONS = ["edge_tts", "local", "volcengine"]
+# 电脑截图区域
+SCREEN_CAPTURE_REGION_OPTIONS = ["full", "left_half", "right_half", "top_half", "bottom_half"]

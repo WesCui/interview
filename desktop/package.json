@@ -1,0 +1,68 @@
+{
+  "name": "interview-pilot-desktop",
+  "version": "1.3.0",
+  "description": "InterviewPilot 智能面试实时助手 - Electron 桌面端",
+  "author": "WesCui (Forked from powAu3/interview-assistant)",
+  "appDisplayName": "InterviewPilot",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win --x64"
+  },
+  "build": {
+    "appId": "com.wescui.interviewpilot",
+    "productName": "InterviewPilot",
+    "electronDist": "node_modules/electron/dist",
+    "asar": true,
+    "directories": {
+      "output": "../dist-installer"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "shortcuts.js",
+      "windowOptions.js",
+      "app-title.json",
+      "icon.png",
+      "icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist-backend/backend-server",
+        "to": "backend-server"
+      },
+      {
+        "from": "../frontend/dist",
+        "to": "frontend/dist"
+      }
+    ],
+    "win": {
+      "icon": "icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "installerIcon": "icon.ico",
+      "uninstallerIcon": "icon.ico",
+      "shortcutName": "InterviewPilot",
+      "artifactName": "InterviewPilot-Setup-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^41.3.0",
+    "electron-builder": "^26.18.0"
+  }
+}
