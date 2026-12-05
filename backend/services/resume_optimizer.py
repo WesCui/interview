@@ -398,3 +398,75 @@ def _legacy_pass(client, model_cfg, jd_text: str, resume_text: str) -> Generator
         eid = _new_eid()
         _log.warning("resume legacy_pass failed [%s]: %s", eid, e)
         yield f"\n\n[兜底分析也失败,错误编号 `{eid}`,详情见服务端日志]"
+
+
+_STRUCTURED_PROMPT = """你是一位资深技术面试官与简历顾问。请对比以下简历与目标岗位 JD，输出结构化 JSON（不要任何 markdown 代码块之外的解释）：
+{{
+  "match_score": 0到100的整数,
+  "hit_keywords": ["命中的关键词，最多10个"],
+  "missing_keywords": ["JD要求但简历缺失的关键词，最多10个"],
+  "suggestions": [
+    {{
+      "section": "所属模块，如 实习经历 / 项目经历 / 专业技能",
+      "original": "简历原句（尽量引用原文）",
+      "revised": "改写后的表达（突出量化结果与技术深度，不虚构事实）",
+      "reason": "一句改写理由"
+    }}
+  ]
+}}
+
+## 目标 JD
+{jd}
+
+## 候选人简历
+{resume}"""
+
+
+def optimize_resume_structured(jd_text: str) -> Dict[str, Any]:
+    """返回结构化简历匹配度与逐条可采纳建议；失败时返回空结构以便前端降级。"""
+    cfg = get_config()
+    if not cfg.resume_text:
+        return {"ok": False, "error": "请先上传简历"}
+
+    model_cfg = cfg.get_active_model()
+    client = get_client()
+    try:
+        raw = _non_stream_chat(
+            client,
+            model_cfg,
+            _STRUCTURED_PROMPT.format(jd=jd_text, resume=cfg.resume_text),
+            temperature=0.3,
+            max_tokens=1800,
+        )
+        parsed = _try_parse_json(raw)
+        if not parsed or "suggestions" not in parsed:
+            return {"ok": False, "error": "结构化解析失败", "raw": raw}
+
+        score = parsed.get("match_score", 0)
+        try:
+            score = max(0, min(100, int(score)))
+        except Exception:
+            score = 0
+
+        suggestions = []
+        for idx, item in enumerate(parsed.get("suggestions") or []):
+            if not isinstance(item, dict):
+                continue
+            suggestions.append({
+                "id": f"sug-{idx + 1}",
+                "section": str(item.get("section") or "经历优化").strip(),
+                "original": str(item.get("original") or "").strip(),
+                "revised": str(item.get("revised") or "").strip(),
+                "reason": str(item.get("reason") or "").strip(),
+            })
+
+        return {
+            "ok": True,
+            "match_score": score,
+            "hit_keywords": [str(k).strip() for k in (parsed.get("hit_keywords") or []) if str(k).strip()][:12],
+            "missing_keywords": [str(k).strip() for k in (parsed.get("missing_keywords") or []) if str(k).strip()][:12],
+            "suggestions": suggestions,
+        }
+    except Exception as e:  # noqa: BLE001
+        _log.warning("optimize_resume_structured failed: %s", e)
+        return {"ok": False, "error": str(e)}

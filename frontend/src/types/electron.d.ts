@@ -18,8 +18,9 @@ declare global {
       setClickThrough?: (enabled: boolean) => Promise<boolean>
       setWindowOpacity?: (opacity: number) => Promise<number>
       toggleContentProtection: () => Promise<boolean>
-      getWindowState: () => Promise<{ alwaysOnTop: boolean; contentProtection: boolean; visible: boolean; clickThrough?: boolean; opacity?: number }>
-      onWindowState?: (callback: (payload: { alwaysOnTop: boolean; contentProtection: boolean; visible: boolean; clickThrough: boolean; opacity: number }) => void) => (() => void)
+      toggleStealthDisguise?: () => Promise<boolean>
+      getWindowState: () => Promise<{ alwaysOnTop: boolean; contentProtection: boolean; stealthDisguise?: boolean; visible: boolean; clickThrough?: boolean; opacity?: number }>
+      onWindowState?: (callback: (payload: { alwaysOnTop: boolean; contentProtection: boolean; stealthDisguise?: boolean; visible: boolean; clickThrough: boolean; opacity: number }) => void) => (() => void)
       syncOverlayWindow?: (payload: Partial<OverlayStatePayload> & { visible?: boolean }) => Promise<{ ok: boolean; visible: boolean }>
       resizeOverlayWindow?: (payload: { width?: number; height?: number }) => Promise<{ ok: boolean; width?: number; height?: number; skipped?: boolean }>
       destroyOverlay?: () => Promise<{ ok: boolean }>

@@ -266,11 +266,13 @@ describe('Window control buttons', () => {
 
     render(<App />)
 
-    const pinBtn = await screen.findByRole('button', { name: '取消窗口置顶' })
+    fireEvent.click(await screen.findByRole('button', { name: '更多操作' }))
+    const pinBtn = await screen.findByRole('button', { name: /取消窗口置顶/ })
     fireEvent.click(pinBtn)
     expect(setAlwaysOnTop).toHaveBeenCalledWith(false)
 
-    const clickBtn = screen.getByRole('button', { name: '开启鼠标穿透' })
+    fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+    const clickBtn = screen.getByRole('button', { name: /鼠标穿透模式/ })
     fireEvent.click(clickBtn)
     expect(setClickThrough).toHaveBeenCalledWith(true)
     expect(await screen.findByText(/鼠标穿透模式已开启/)).toBeInTheDocument()
@@ -296,15 +298,16 @@ describe('Window control buttons', () => {
     } as any
 
     render(<App />)
-    await screen.findByRole('button', { name: '取消窗口置顶' })
+    await screen.findByRole('button', { name: '更多操作' })
     expect(setAlwaysOnTop).not.toHaveBeenCalled()
 
     stateListeners.forEach((fn) => fn({ alwaysOnTop: false, contentProtection: true, visible: true, clickThrough: false, opacity: 1 }))
-    await screen.findByRole('button', { name: '窗口置顶' })
+    fireEvent.click(screen.getByRole('button', { name: '更多操作' }))
+    await screen.findByRole('button', { name: /窗口置顶/ })
     expect(setAlwaysOnTop).not.toHaveBeenCalled()
 
     stateListeners.forEach((fn) => fn({ alwaysOnTop: true, contentProtection: true, visible: true, clickThrough: false, opacity: 1 }))
-    await screen.findByRole('button', { name: '取消窗口置顶' })
+    await screen.findByRole('button', { name: /取消窗口置顶/ })
     expect(setAlwaysOnTop).not.toHaveBeenCalled()
   })
 })

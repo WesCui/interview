@@ -42,6 +42,7 @@ BLUEPRINT_PROMPT = """你是一位真实技术面试官，要主持一场更像�
 
 要求：
 - 题目来自 简历 + JD + 通用能力盲区；
+- **强绑定简历**：如果上方提供了真实简历内容，**project / design / fundamentals / coding 阶段必须直接点名引用简历中的真实项目名称、技术栈、性能指标或工作经历来发问**（例如「你在简历中提到的 XX 项目里做了 YY……」），严禁使用「讲一个你做过的项目」这种泛泛模板；
 - 至少 1 个阶段 answer_mode=voice+code；
 - project/design/coding 阶段优先贴合简历和 JD；
 - question 必须像面试官口头发问，40-120 字；
@@ -195,17 +196,23 @@ def _normalize_blueprint(raw: dict[str, Any], context: PracticeContext) -> Pract
         return fallback
 
     by_phase_id: dict[str, dict[str, Any]] = {}
+    extra_phases: list[dict[str, Any]] = []
     for item in phases_raw:
         if not isinstance(item, dict):
             continue
         phase_id = str(item.get("phase_id") or "").strip()
-        if phase_id:
+        if phase_id and phase_id not in by_phase_id:
             by_phase_id[phase_id] = item
+        else:
+            extra_phases.append(item)
 
     normalized: list[PracticePhase] = []
     for fallback_phase in fallback.phases:
         item = by_phase_id.get(fallback_phase.phase_id, {})
         normalized.append(_normalize_phase(item, fallback_phase))
+
+    for extra in extra_phases:
+        normalized.append(_normalize_phase(extra, fallback.phases[1]))
 
     return PracticeBlueprint(
         opening_script=str(raw.get("opening_script") or fallback.opening_script),
@@ -288,6 +295,8 @@ def _generate_blueprint(
     *,
     pick_practice_model: Callable[[], Any],
     request_json_completion: Callable[..., dict[str, Any]],
+    question_count: Optional[int] = None,
+    focus_tags: Optional[list[str]] = None,
 ) -> PracticeBlueprint:
     audience_label, audience_profile, audience_focus = _practice_audience_meta(context.audience)
     prompt = BLUEPRINT_PROMPT.format(
@@ -299,8 +308,17 @@ def _generate_blueprint(
         position=context.position,
         language=context.language,
     )
+    if focus_tags:
+        prompt += "\n\n## 专项薄弱点强化\n请优先围绕以下薄弱知识点出题：" + "、".join(focus_tags[:6])
+    if question_count is not None and question_count > 6:
+        prompt += f"\n\n## 题量要求\n请生成约 {question_count} 个阶段的 phases 列表，围绕简历不同项目和核心基础展开，不要局限于 6 题。"
     try:
-        raw = request_json_completion(pick_practice_model(), prompt, max_tokens=2600)
-    except Exception:
+        raw = request_json_completion(pick_practice_model(), prompt, max_tokens=3200)
+    except Exception as exc:
+        from core.logger import get_logger
+        get_logger("practice.blueprint").warning("generate blueprint failed, using fallback: %s", exc)
         raw = {}
-    return _normalize_blueprint(raw, context)
+    bp = _normalize_blueprint(raw, context)
+    if question_count is not None and question_count <= 5 and len(bp.phases) > 5:
+        bp.phases = bp.phases[:5]
+    return bp

@@ -9,6 +9,7 @@ import {
   ChevronDown,
   BookOpen,
   Keyboard,
+  SlidersHorizontal,
 } from 'lucide-react'
 import { useInterviewStore } from '@/stores/configStore'
 import { useShortcutsStore } from '@/stores/shortcutsStore'
@@ -752,6 +753,32 @@ export default function PreferencesTab() {
             className="w-full max-w-[120px] bg-bg-tertiary border border-bg-hover rounded-lg px-3 py-2 text-sm text-text-primary"
           />
         </Field>
+      </Collapsible>
+
+      <Collapsible title="自定义提示词 (Prompt)" icon={<SlidersHorizontal className="w-3.5 h-3.5" />} keywords="prompt 提示词 系统提示词 acm 简历">
+        <div className="space-y-2">
+          <p className="text-[11px] text-text-muted leading-relaxed">
+            可自定义发送给大模型的系统提示词（支持专业深挖、结合简历举例子、ACM 代码输入输出等要求）；留空则使用默认提示词。
+          </p>
+          <textarea
+            rows={5}
+            value={config?.custom_system_prompt ?? ''}
+            onChange={(e) => {
+              autoSave.saveDebounced({ custom_system_prompt: e.target.value })
+            }}
+            placeholder={config?.default_system_prompt || '留空即使用系统默认提示词…'}
+            className="w-full bg-bg-tertiary border border-bg-hover rounded-lg px-3 py-2 text-xs text-text-primary leading-relaxed focus:outline-none focus:border-accent-blue"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => void autoSave.flush({ custom_system_prompt: '' })}
+              className="text-[11px] text-accent-blue hover:underline"
+            >
+              恢复默认提示词
+            </button>
+          </div>
+        </div>
       </Collapsible>
 
       <Collapsible title="快捷操作" icon={<Keyboard className="w-3.5 h-3.5" />} keywords="quick prompt 快捷词 模板 shortcut 快捷键 手机 二维码">

@@ -9,7 +9,13 @@ const PRACTICE_SESSION_WATCHDOG_MS = 1500
 interface UsePracticeSessionActionsArgs {
   api: {
     practiceFinish: () => Promise<unknown>
-    practiceGenerate: (payload: { jd_text?: string; interviewer_style?: string }) => Promise<unknown>
+    practiceGenerate: (payload: {
+      jd_text?: string
+      interviewer_style?: string
+      question_count?: number
+      difficulty?: 'gentle' | 'standard' | 'pressure'
+      focus_tags?: string[]
+    }) => Promise<unknown>
     practiceStatus: () => Promise<PracticeSessionSnapshot>
     practiceSubmit: (payload: {
       transcript: string
@@ -20,6 +26,9 @@ interface UsePracticeSessionActionsArgs {
   }
   currentTurn: PracticeSessionSnapshot['current_turn']
   interviewerStyle: string
+  difficulty?: 'gentle' | 'standard' | 'pressure'
+  questionCount?: number
+  focusTags?: string[]
   jdDraft: string
   practiceAnswerDraft: string
   practiceCodeDraft: string
@@ -69,6 +78,9 @@ export function usePracticeSessionActions(args: UsePracticeSessionActionsArgs) {
       await args.api.practiceGenerate({
         jd_text: args.jdDraft.trim(),
         interviewer_style: args.interviewerStyle,
+        question_count: args.questionCount,
+        difficulty: args.difficulty,
+        focus_tags: args.focusTags?.length ? args.focusTags : undefined,
       })
       triggerPracticeWatchdog((session, status) => (
         Boolean(session?.current_turn)

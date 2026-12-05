@@ -315,21 +315,72 @@ export const api = {
     }>('/api/models/probe/' + index, { method: 'POST' }),
   sttTest: () => request<{ ok: boolean; detail?: string; text?: string }>('/api/stt/test', { method: 'POST' }),
 
-  // Knowledge
+  // Knowledge & Growth
   knowledgeSummary: () => request('/api/knowledge/summary'),
   knowledgeHistory: (page: number = 1, pageSize: number = 20) =>
     request(`/api/knowledge/history?page=${page}&page_size=${pageSize}`),
   knowledgeReset: () => request('/api/knowledge/reset', { method: 'DELETE' }),
+  growthOverview: () =>
+    request<{
+      overall_avg: number | null
+      delta_7d: number | null
+      total_count: number
+      practice_count: number
+      assist_count: number
+      weak_tags: Array<{ tag: string; avg_score: number; count: number }>
+      trend_series: Array<{ date: string; avg_score: number; count: number }>
+      recommendation: string | null
+    }>('/api/growth/overview'),
+  growthMistakes: (limit: number = 50) =>
+    request<{
+      items: Array<{
+        id: number
+        session_type: string
+        question: string
+        answer: string
+        candidate_answer?: string
+        score: number | null
+        tags: string[]
+        bookmarked: boolean
+        created_at: number
+      }>
+    }>(`/api/growth/mistakes?limit=${limit}`),
+  growthToggleMistake: (recordId: number, bookmarked: boolean) =>
+    request<{ ok: boolean; bookmarked: boolean }>(`/api/growth/mistakes/${recordId}`, {
+      method: 'POST',
+      body: JSON.stringify({ bookmarked }),
+    }),
 
   // Resume optimizer
   resumeOptimize: (jd: string) =>
     request('/api/resume/optimize', { method: 'POST', body: JSON.stringify({ jd }) }),
+  resumeOptimizeStructured: (jd: string) =>
+    request<{
+      ok: boolean
+      error?: string
+      match_score?: number
+      hit_keywords?: string[]
+      missing_keywords?: string[]
+      suggestions?: Array<{
+        id: string
+        section: string
+        original: string
+        revised: string
+        reason: string
+      }>
+    }>('/api/resume/optimize-structured', { method: 'POST', body: JSON.stringify({ jd }) }),
 
   // Token
   tokenStats: () => request('/api/token/stats'),
 
   // Practice
-  practiceGenerate: (payload: { jd_text?: string; interviewer_style?: string }) =>
+  practiceGenerate: (payload: {
+    jd_text?: string
+    interviewer_style?: string
+    question_count?: number
+    difficulty?: 'gentle' | 'standard' | 'pressure'
+    focus_tags?: string[]
+  }) =>
     request('/api/practice/generate', { method: 'POST', body: JSON.stringify(payload) }),
   practiceSubmit: (payload: {
     transcript: string

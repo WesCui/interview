@@ -453,6 +453,7 @@ function getWindowStateSnapshot() {
       ? (typeof mainWindow._alwaysOnTop === 'boolean' ? mainWindow._alwaysOnTop : mainWindow.isAlwaysOnTop())
       : true,
     contentProtection: mainWindow?._contentProtection !== false,
+    stealthDisguise: mainWindow?._stealthDisguise !== false,
     visible: mainWindow?.isVisible() ?? false,
     clickThrough: Boolean(mainWindow?._clickThrough),
     opacity: typeof mainWindow?._windowOpacity === 'number' ? mainWindow._windowOpacity : 1,
@@ -462,6 +463,41 @@ function getWindowStateSnapshot() {
 function sendWindowState() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send('window-state', getWindowStateSnapshot());
+}
+
+function enforceContentProtection(enabled) {
+  const next = Boolean(enabled);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow._contentProtection = next;
+    try { mainWindow.setContentProtection(next); } catch {}
+    if (process.platform === 'win32') {
+      try { mainWindow.setSkipTaskbar(true); } catch {}
+    }
+  }
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    try { overlayWindow.setContentProtection(next); } catch {}
+  }
+}
+
+function applyStealthDisguise(enabled) {
+  const next = Boolean(enabled);
+  const disguisedTitle = 'System Audio Service';
+  const targetTitle = next ? disguisedTitle : APP_DISPLAY_NAME;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow._stealthDisguise = next;
+    try { mainWindow.setTitle(targetTitle); } catch {}
+    const t = JSON.stringify(targetTitle);
+    mainWindow.webContents.executeJavaScript(`document.title = ${t}`).catch(() => {});
+  }
+  if (overlayWindow && !overlayWindow.isDestroyed()) {
+    try { overlayWindow.setTitle(next ? 'Audio Host' : `${APP_DISPLAY_NAME} Overlay`); } catch {}
+  }
+  if (tray) {
+    try { tray.setToolTip(next ? disguisedTitle : APP_DISPLAY_NAME); } catch {}
+  }
+  refreshTrayMenuChecks();
+  sendWindowState();
+  return next;
 }
 
 function refreshTrayMenuChecks() {
@@ -475,6 +511,8 @@ function refreshTrayMenuChecks() {
   if (clickItem) clickItem.checked = snap.clickThrough;
   const protItem = menu.getMenuItemById('tray-content-protection');
   if (protItem) protItem.checked = snap.contentProtection;
+  const stealthItem = menu.getMenuItemById('tray-stealth-disguise');
+  if (stealthItem) stealthItem.checked = snap.stealthDisguise;
 }
 
 function applyAlwaysOnTop(enabled) {
@@ -501,6 +539,8 @@ function applyClickThrough(enabled) {
   const next = Boolean(enabled);
   mainWindow._clickThrough = next;
   mainWindow.setIgnoreMouseEvents(next, { forward: true });
+  // 穿透模式下禁止主窗抢占焦点，防止网页端面试/考试平台检测到窗口失焦 (blur/visibilitychange)
+  try { mainWindow.setFocusable(!next); } catch {}
   refreshTrayMenuChecks();
   sendWindowState();
   return next;
@@ -546,13 +586,26 @@ function createWindow() {
 
   mainWindow._alwaysOnTop = true;
   mainWindow._contentProtection = true;
+  mainWindow._stealthDisguise = true;
   mainWindow._clickThrough = false;
   mainWindow._windowOpacity = 1;
   if (isWindows) {
     mainWindow.setSkipTaskbar(true);
   }
   mainWindow.setAlwaysOnTop(true, 'floating');
-  mainWindow.setContentProtection(true);
+  mainWindow.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
+  if (process.platform === 'darwin') {
+    try { mainWindow.setHiddenInMissionControl(true); } catch {}
+  }
+  enforceContentProtection(true);
+
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    const key = String(input.key || '').toLowerCase();
+    const isDevtoolsShortcut = key === 'f12' || ((input.control || input.meta) && input.shift && key === 'i');
+    if (isDevtoolsShortcut && (app.isPackaged || mainWindow._contentProtection)) {
+      event.preventDefault();
+    }
+  });
 
   // 仅在开发模式或应用版本升级后清缓存，避免正式版每次冷启动都重拉并重编译全量前端包
   const cacheVersionFile = path.join(app.getPath('userData'), 'last-cache-version.txt');
@@ -587,21 +640,31 @@ function createWindow() {
   }
 
   mainWindow.webContents.on('did-finish-load', () => {
-    const t = JSON.stringify(APP_DISPLAY_NAME);
-    mainWindow.webContents.executeJavaScript(`document.title = ${t}`).catch(() => {});
-    mainWindow.setTitle(APP_DISPLAY_NAME);
+    applyStealthDisguise(mainWindow?._stealthDisguise !== false);
+    enforceContentProtection(mainWindow?._contentProtection !== false);
   });
 
   mainWindow.once('ready-to-show', () => {
     if (isWindows) mainWindow.setSkipTaskbar(true);
+    enforceContentProtection(mainWindow?._contentProtection !== false);
     mainWindow.show();
     sendWindowState();
   });
 
   mainWindow.on('show', () => {
     if (isWindows) mainWindow.setSkipTaskbar(true);
+    enforceContentProtection(mainWindow?._contentProtection !== false);
     refreshTrayMenuChecks();
     sendWindowState();
+  });
+
+  mainWindow.on('focus', () => {
+    if (isWindows) mainWindow.setSkipTaskbar(true);
+    enforceContentProtection(mainWindow?._contentProtection !== false);
+  });
+
+  mainWindow.on('move', () => {
+    enforceContentProtection(mainWindow?._contentProtection !== false);
   });
 
   mainWindow.on('hide', () => {
@@ -908,14 +971,22 @@ function createTray() {
     },
     {
       id: 'tray-content-protection',
-      label: '屏幕共享隐身',
+      label: '防截图 / 屏幕共享隐身',
       type: 'checkbox',
       checked: true,
       click: (menuItem) => {
-        if (!mainWindow) return;
-        mainWindow._contentProtection = menuItem.checked;
-        mainWindow.setContentProtection(menuItem.checked);
+        enforceContentProtection(menuItem.checked);
+        refreshTrayMenuChecks();
         sendWindowState();
+      },
+    },
+    {
+      id: 'tray-stealth-disguise',
+      label: '窗口标题伪装',
+      type: 'checkbox',
+      checked: true,
+      click: (menuItem) => {
+        applyStealthDisguise(menuItem.checked);
       },
     },
     { type: 'separator' },
@@ -1204,11 +1275,15 @@ ipcMain.handle('set-window-opacity', (_event, opacity) => applyWindowOpacity(opa
 ipcMain.handle('toggle-content-protection', () => {
   if (!mainWindow) return true;
   const isProtected = mainWindow._contentProtection !== false;
-  mainWindow._contentProtection = !isProtected;
-  mainWindow.setContentProtection(!isProtected);
+  enforceContentProtection(!isProtected);
   refreshTrayMenuChecks();
   sendWindowState();
   return !isProtected;
+});
+ipcMain.handle('toggle-stealth-disguise', () => {
+  if (!mainWindow) return true;
+  const isDisguised = mainWindow._stealthDisguise !== false;
+  return applyStealthDisguise(!isDisguised);
 });
 ipcMain.handle('get-window-state', () => getWindowStateSnapshot());
 ipcMain.handle('sync-overlay-window', (_event, payload = {}) => {

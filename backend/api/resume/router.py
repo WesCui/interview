@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from core.logger import get_logger
 from core.resource_lanes import submit_low_priority_background
-from services.resume_optimizer import optimize_resume_stream
+from services.resume_optimizer import optimize_resume_stream, optimize_resume_structured
 from services.llm import get_token_stats
 from api.realtime.ws import broadcast
 
@@ -31,6 +31,13 @@ async def api_resume_optimize(body: OptimizeRequest):
             _resume_opt_current_job_id = previous_job_id
             raise HTTPException(429, "后台低优先级队列繁忙，请稍后重试")
     return {"ok": True, "job_id": job_id}
+
+
+@router.post("/resume/optimize-structured")
+async def api_resume_optimize_structured(body: OptimizeRequest):
+    from fastapi.concurrency import run_in_threadpool
+
+    return await run_in_threadpool(optimize_resume_structured, body.jd)
 
 
 def _is_current_resume_opt_job(job_id: str) -> bool:

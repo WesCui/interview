@@ -56,6 +56,8 @@ _fallback_debrief_report = _debrief._fallback_debrief_report
 def start_practice_session(
     jd_text: str = "",
     interviewer_style: str = INTERVIEWER_STYLE_CALM,
+    question_count: int | None = None,
+    focus_tags: list[str] | None = None,
 ) -> PracticeSession:
     session = reset_practice()
     session.status = PRACTICE_STATUS_PREPARING
@@ -65,6 +67,8 @@ def start_practice_session(
         context,
         pick_practice_model=_pick_practice_model,
         request_json_completion=_request_json_completion,
+        question_count=question_count,
+        focus_tags=focus_tags,
     )
     session.context = context
     session.blueprint = blueprint

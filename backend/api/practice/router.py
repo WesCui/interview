@@ -120,15 +120,37 @@ async def api_practice_status():
 
 @router.post("/practice/generate")
 async def api_practice_generate(body: Optional[dict] = None):
-    jd_text = str(((body or {}).get("jd_text") or "")).strip()
-    interviewer_style = str(((body or {}).get("interviewer_style") or "")).strip()
+    payload = body or {}
+    jd_text = str((payload.get("jd_text") or "")).strip()
+    interviewer_style = str((payload.get("interviewer_style") or "")).strip()
+    difficulty = str((payload.get("difficulty") or "")).strip().lower()
+    if not interviewer_style and difficulty:
+        interviewer_style = {
+            "gentle": "warm_supportive",
+            "standard": "calm_pressing",
+            "pressure": "bar_raiser",
+        }.get(difficulty, "")
+    raw_count = payload.get("question_count")
+    question_count = int(raw_count) if isinstance(raw_count, (int, float)) and raw_count > 0 else None
+    raw_tags = payload.get("focus_tags")
+    focus_tags = [str(t).strip() for t in raw_tags if str(t).strip()] if isinstance(raw_tags, list) else []
+
     reset_practice()
     get_practice().status = PRACTICE_STATUS_PREPARING
     _broadcast_practice_status(PRACTICE_STATUS_PREPARING)
 
     def _gen():
         try:
-            session = start_practice_session(jd_text=jd_text, interviewer_style=interviewer_style)
+            extra_kwargs = {}
+            if question_count is not None:
+                extra_kwargs["question_count"] = question_count
+            if focus_tags:
+                extra_kwargs["focus_tags"] = focus_tags
+            session = start_practice_session(
+                jd_text=jd_text,
+                interviewer_style=interviewer_style,
+                **extra_kwargs,
+            )
             _broadcast_practice_snapshot(session, reveal_feedback=False)
             _broadcast_token_update()
         except Exception as e:

@@ -171,26 +171,26 @@ export default function SettingsDrawer() {
   if (!settingsOpen) return null
 
   const tabs: { key: typeof settingsDrawerTab; label: string; icon: React.ReactNode }[] = [
-    { key: 'general', label: '常用', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
-    { key: 'config', label: '语音', icon: <Mic className="w-3.5 h-3.5" /> },
-    { key: 'models', label: '模型', icon: <BrainCircuit className="w-3.5 h-3.5" /> },
+    { key: 'general', label: '常用与回答', icon: <LayoutGrid className="w-3.5 h-3.5" /> },
+    { key: 'config', label: '声音与识别', icon: <Mic className="w-3.5 h-3.5" /> },
+    { key: 'models', label: 'AI 模型', icon: <BrainCircuit className="w-3.5 h-3.5" /> },
   ]
 
   const activeTabIdx = tabs.findIndex((t) => t.key === settingsDrawerTab)
 
   return (
     <>
-      <div className="fixed inset-0 bg-black/50 z-40" onClick={closeSettings} />
-      <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="settings-title" className="fixed right-0 top-0 bottom-0 w-full sm:w-[520px] lg:w-[560px] bg-bg-secondary z-50 shadow-2xl flex flex-col border-l border-bg-tertiary">
+      <div className="fixed inset-0 bg-black/35 backdrop-blur-[2px] z-40" onClick={closeSettings} />
+      <div ref={drawerRef} role="dialog" aria-modal="true" aria-labelledby="settings-title" className="fixed right-0 top-0 bottom-0 w-full sm:w-[540px] lg:w-[580px] bg-bg-primary z-50 shadow-2xl flex flex-col border-l border-black/10 dark:border-white/10 apple-sheet-enter">
         {/* Header */}
-        <div className="flex-shrink-0 border-b border-bg-tertiary px-4 pt-4 pb-0 bg-bg-secondary/95">
+        <div className="flex-shrink-0 apple-separator-b px-5 pt-4 pb-3 apple-glass">
           <div className="flex items-start justify-between mb-3">
             <div className="min-w-0">
-              <h2 id="settings-title" className="text-base font-semibold text-text-primary flex items-center gap-2">
-                <Settings2 className="w-4.5 h-4.5 text-accent-blue" />
+              <h2 id="settings-title" className="text-[17px] font-semibold text-text-primary flex items-center gap-2 tracking-tight">
+                <Settings2 className="w-4 h-4 text-accent-blue" />
                 设置中心
               </h2>
-              <p className="text-[11px] text-text-muted mt-0.5">常用偏好、语音链路、模型队列分区管理</p>
+              <p className="text-[12px] text-text-secondary mt-0.5">开关与选项修改后即时生效，高级参数默认折叠</p>
               {dirtyExplicitLabels.length > 0 && (
                 <p className="mt-1 text-[11px] font-medium text-accent-amber">
                   未保存：{dirtyExplicitLabels.join(' · ')}

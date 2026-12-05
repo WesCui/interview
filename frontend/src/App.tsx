@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useRef, lazy, Suspense } from 'react'
-import { Settings, SlidersHorizontal, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Minus, X, Pin, PinOff, MousePointerClick } from 'lucide-react'
+import { SlidersHorizontal, MonitorSmartphone, Minus, X, MousePointerClick } from 'lucide-react'
 import { useShallow } from 'zustand/react/shallow'
 import { useInterviewStore } from '@/stores/configStore'
 import { useUiPrefsStore } from '@/stores/uiPrefsStore'
@@ -15,11 +15,18 @@ import AnswerPanel from '@/components/AnswerPanel'
 import ControlBar from '@/components/ControlBar'
 import SettingsDrawer from '@/components/SettingsDrawer'
 import SessionSettingsPopover from '@/components/SessionSettingsPopover'
-import KnowledgeButton from '@/components/kb/KnowledgeButton'
 import KnowledgeDrawer from '@/components/kb/KnowledgeDrawer'
+import { useKbStore } from '@/stores/kbStore'
 import { AppToastStack } from '@/components/app/AppToastStack'
 import { InitErrorScreen } from '@/components/app/InitErrorScreen'
 import { ModelPriorityDropdown } from '@/components/app/ModelPriorityDropdown'
+import { HeaderSystemStatus } from '@/components/app/HeaderSystemStatus'
+import { HeaderMoreMenu } from '@/components/app/HeaderMoreMenu'
+import { ShortcutsModal } from '@/components/app/ShortcutsModal'
+import { OnboardingSheet } from '@/components/app/OnboardingSheet'
+import { DualDeviceModal } from '@/components/app/DualDeviceModal'
+import { MobileAnswerView } from '@/components/MobileAnswerView'
+import { SegmentedControl } from '@/components/ui'
 const PracticeMode = lazy(() => import('@/components/PracticeMode'))
 const KnowledgeMap = lazy(() => import('@/components/KnowledgeMap'))
 const ResumeOptimizer = lazy(() => import('@/components/ResumeOptimizer'))
@@ -73,10 +80,14 @@ export default function App() {
       if (!active || !state) return
       setWindowAlwaysOnTop(Boolean(state.alwaysOnTop))
       setWindowClickThrough(Boolean(state.clickThrough))
+      if (typeof state.contentProtection === 'boolean') setContentProtection(state.contentProtection)
+      if (typeof state.stealthDisguise === 'boolean') setStealthDisguise(state.stealthDisguise)
     }).catch(() => { /* ignore */ })
     const unsubscribe = apiElectron.onWindowState?.((state) => {
       setWindowAlwaysOnTop(Boolean(state.alwaysOnTop))
       setWindowClickThrough(Boolean(state.clickThrough))
+      if (typeof state.contentProtection === 'boolean') setContentProtection(state.contentProtection)
+      if (typeof state.stealthDisguise === 'boolean') setStealthDisguise(state.stealthDisguise)
     })
     return () => {
       active = false
@@ -100,7 +111,47 @@ export default function App() {
 
   const [serverScreenLoading, setServerScreenLoading] = useState(false)
   const [sessionPopoverOpen, setSessionPopoverOpen] = useState(false)
+  const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [onboardingOpen, setOnboardingOpen] = useState(false)
+  const [dualDeviceOpen, setDualDeviceOpen] = useState(false)
+  const [forceFullMobile, setForceFullMobile] = useState(false)
+  const [isMobileBrowser, setIsMobileBrowser] = useState(() => {
+    if (typeof window === 'undefined' || window.electronAPI) return false
+    if (window.location.search.includes('mobile=1')) return true
+    return window.innerWidth < 900
+  })
+
+  useEffect(() => {
+    if (window.electronAPI) return
+    const onResize = () => setIsMobileBrowser(window.innerWidth < 900)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const [contentProtection, setContentProtection] = useState(true)
+
+  useEffect(() => {
+    const onOpenDual = () => setDualDeviceOpen(true)
+    window.addEventListener('open-dual-device-modal', onOpenDual)
+    return () => window.removeEventListener('open-dual-device-modal', onOpenDual)
+  }, [])
+  const [stealthDisguise, setStealthDisguise] = useState(true)
+  const onboardingCheckedRef = useRef(false)
   const sessionAnchorRef = useRef<HTMLButtonElement | null>(null)
+  const setKbDrawerOpen = useKbStore((s) => s.setDrawerOpen)
+  const openConfigDrawer = useInterviewStore((s) => s.openConfigDrawer)
+  const openModelsDrawer = useInterviewStore((s) => s.openModelsDrawer)
+
+  useEffect(() => {
+    if (onboardingCheckedRef.current || !config) return
+    onboardingCheckedRef.current = true
+    try {
+      if (!config.api_key_set && localStorage.getItem('ia_onboarding_dismissed') !== '1') {
+        setOnboardingOpen(true)
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [config])
 
   const {
     assistSplitContainerRef,
@@ -205,88 +256,67 @@ export default function App() {
     return <InitErrorScreen initError={initError} />
   }
 
+  if (isMobileBrowser && !forceFullMobile) {
+    return (
+      <>
+        <MobileAnswerView
+          onSwitchToFull={() => setForceFullMobile(true)}
+          onServerScreenAsk={handleServerScreenAsk}
+          serverScreenLoading={serverScreenLoading}
+        />
+        <AppToastStack
+          wsIsLeader={wsIsLeader}
+          fallbackToast={fallbackToast}
+          toasts={toasts}
+          dismissToast={dismissToast}
+        />
+      </>
+    )
+  }
+
   return (
-    <div className="h-screen flex flex-col bg-bg-primary overflow-hidden noise-bg">
-      {/* Header — 强制单行不换行, 各按钮文字按宽度阶梯隐藏, 实在不够再让左区横向滚动 */}
-      <header className={`app-drag-region header-gradient flex flex-row items-center justify-between gap-2 px-3 md:px-5 flex-shrink-0 min-w-0 ${isRecording && appMode === 'assist' && answerFocusOnRecord ? 'py-1.5' : 'py-2.5'}`}>
-        <div className="flex items-center gap-2 md:gap-2.5 flex-shrink min-w-0 overflow-hidden">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-accent-blue/20 to-accent-blue/5 flex items-center justify-center border border-accent-blue/10">
-              <span className="text-sm">🎙️</span>
-            </div>
-            <h1 className="text-sm font-bold hidden lg:block flex-shrink-0 tracking-tight">学习助手</h1>
-          </div>
+    <div className="h-screen flex flex-col bg-bg-primary overflow-hidden">
+      {/* Header — Apple HIG 极简顶栏 */}
+      <header className={`app-drag-region apple-glass apple-separator-b flex flex-row items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-3 md:px-4 flex-shrink-0 min-w-0 z-30 ${isRecording && appMode === 'assist' && answerFocusOnRecord ? 'py-1' : 'py-2'}`}>
+        <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 flex-1 min-w-0 overflow-x-auto scrollbar-none">
+          <HeaderSystemStatus
+            onOpenSettingsTab={(tab) => {
+              if (tab === 'models') openModelsDrawer()
+              else if (tab === 'config') openConfigDrawer()
+              else toggleSettings()
+            }}
+          />
 
-          <div className="flex overflow-x-auto bg-bg-tertiary/60 rounded-xl p-0.5 ml-1 border border-bg-hover/30 scrollbar-none" role="tablist" aria-label="功能模块">
-            {(
-              [
-                ['assist', '实时辅助'],
-                ['practice', '模拟练习'],
-                ['knowledge', '能力分析'],
-                ['resume-opt', '简历优化'],
-                ['job-tracker', '\u6C42\u804C\u770B\u677F'] as const,
-              ] as const
-            ).map(([key, label]) => (
-              <button key={key} role="tab" aria-selected={appMode === key} onClick={() => setAppMode(key)}
-                className={`px-2.5 md:px-3 py-1.5 text-xs rounded-[10px] transition-all duration-200 whitespace-nowrap flex-shrink-0 font-medium ${appMode === key ? 'bg-accent-blue text-white shadow-sm shadow-accent-blue/20' : 'text-text-muted hover:text-text-primary hover:bg-bg-hover/50'}`}>
-                {label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="功能模块"
+            value={appMode === 'job-tracker' ? 'resume-opt' : appMode}
+            onChange={(next) => setAppMode(next)}
+            className="flex-shrink-0"
+            options={[
+              { value: 'assist', label: '实时辅助' },
+              { value: 'practice', label: '模拟练习' },
+              { value: 'knowledge', label: '成长' },
+              { value: 'resume-opt', label: '简历' },
+            ]}
+          />
 
-          {/* 状态 chip:合并 STT + REC,录音中优先显示 REC,平时显示 STT 状态 */}
-          {isRecording ? (
-            <div
-              className={`flex items-center gap-1.5 ml-1.5 flex-shrink-0 rounded-lg px-2 py-1 border animate-fade-up ${
+          {isRecording && (
+            <span
+              className={`hidden sm:inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full ${
                 isPaused
-                  ? 'bg-accent-amber/10 border-accent-amber/30'
-                  : 'bg-accent-red/10 border-accent-red/30'
+                  ? 'bg-accent-amber/12 text-accent-amber'
+                  : 'bg-accent-red/12 text-accent-red'
               }`}
               role="status"
               aria-live="polite"
-              title={
-                isPaused
-                  ? isExamMode ? '笔试已暂停' : `录音已暂停 · STT ${sttLoaded ? (sttActiveProvider === 'whisper' ? 'Whisper' : '就绪') : sttLoading ? '加载中' : '未加载'}`
-                  : isExamMode ? '笔试进行中' : `正在录音中 · STT ${sttLoaded ? (sttActiveProvider === 'whisper' ? 'Whisper' : '就绪') : sttLoading ? '加载中' : '未加载'}`
-              }
             >
-              <span className="relative inline-flex w-1.5 h-1.5 flex-shrink-0">
-                {!isPaused && (
-                  <span className="absolute inset-0 rounded-full bg-accent-red opacity-75 motion-safe:animate-ping" aria-hidden />
-                )}
-                <span
-                  className={`relative inline-flex w-1.5 h-1.5 rounded-full ${isPaused ? 'bg-accent-amber' : 'bg-accent-red'}`}
-                  aria-hidden
-                />
-              </span>
-              <span
-                className={`text-[10px] font-semibold leading-none hidden sm:inline ${isPaused ? 'text-accent-amber' : 'text-accent-red'}`}
-              >
-                {isPaused ? 'PAUSED' : isExamMode ? 'EXAM' : 'REC'}
-              </span>
-            </div>
-          ) : (
-            <div
-              className="flex items-center gap-1.5 ml-1.5 flex-shrink-0 bg-bg-tertiary/30 rounded-lg px-2 py-1 border border-bg-hover/20"
-              title={
-                isExamMode
-                  ? '笔试模式 · 等待提问'
-                  : sttLoaded
-                  ? sttActiveProvider === 'whisper' ? 'STT 已降级至 Whisper · 等待录音' : sttFallbackLoaded ? 'STT 就绪 · Whisper 降级已预加载' : 'STT 就绪 · 等待录音'
-                  : sttLoading
-                  ? sttActiveProvider === 'whisper' ? 'Whisper 降级加载中…' : 'STT 模型加载中…'
-                  : 'STT 模型尚未加载,首次录音时会自动加载'
-              }
-            >
-              <div className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${sttLoaded ? (sttActiveProvider === 'whisper' ? 'bg-accent-amber' : 'bg-accent-green') : sttLoading ? 'bg-accent-amber animate-pulse' : 'bg-accent-red'}`} />
-              <span className="text-[10px] text-text-muted hidden md:inline font-medium">
-                {sttLoaded ? (sttActiveProvider === 'whisper' ? 'Whisper' : sttFallbackLoaded ? 'STT ✓' : 'STT 就绪') : sttLoading ? '加载中' : '未加载'}
-              </span>
-            </div>
+              <span className={`w-1.5 h-1.5 rounded-full ${isPaused ? 'bg-accent-amber' : 'bg-accent-red'}`} />
+              {isPaused ? '已暂停' : isExamMode ? '笔试中' : '聆听中'}
+            </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 md:gap-2 flex-shrink-0 flex-nowrap justify-end">
+        <div className="flex items-center gap-1.5 flex-shrink-0 flex-nowrap justify-end">
           {config?.models && config.models.length > 0 && (
             <ModelPriorityDropdown
               config={config}
@@ -307,16 +337,17 @@ export default function App() {
               aria-haspopup="dialog"
               aria-expanded={sessionPopoverOpen}
               aria-label="打开会场设置"
-              className={`relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs border transition-all duration-200 flex-shrink-0
-                ${sessionPopoverOpen
-                  ? 'border-accent-blue/50 bg-accent-blue/10 text-accent-blue shadow-sm shadow-accent-blue/10'
-                  : 'border-bg-hover/50 bg-bg-tertiary/50 text-text-secondary hover:border-accent-blue/40 hover:text-text-primary'}`}
+              className={`relative inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs transition-colors duration-150 flex-shrink-0 ${
+                sessionPopoverOpen
+                  ? 'bg-accent-blue/12 text-accent-blue'
+                  : 'bg-apple-fill text-text-secondary hover:bg-apple-fill-hover hover:text-text-primary'
+              }`}
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span className="font-medium hidden sm:inline">会场</span>
               {config?.think_mode && (
                 <span
-                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-accent-green ring-2 ring-bg-primary shadow-[0_0_6px] shadow-accent-green/60"
+                  className="w-1.5 h-1.5 rounded-full bg-accent-green"
                   aria-hidden
                   title="Think 已开启"
                 />
@@ -329,96 +360,69 @@ export default function App() {
             />
           </div>
 
-          {appMode === 'assist' && (
-            <button
-              type="button"
-              onClick={toggleAssistTranscriptCollapsed}
-              className="hidden md:inline-flex items-center justify-center min-h-[32px] min-w-[32px] p-1.5 rounded-xl hover:bg-bg-tertiary/60 text-text-muted hover:text-accent-blue transition-all duration-200 border border-transparent hover:border-accent-blue/20 flex-shrink-0"
-              title={assistTranscriptCollapsed ? '显示实时转录面板 (⌘⇧J / Ctrl+⇧+J)' : '隐藏实时转录面板 (⌘⇧J / Ctrl+⇧+J)'}
-              aria-label={assistTranscriptCollapsed ? '显示实时转录面板' : '隐藏实时转录面板'}
-              aria-expanded={!assistTranscriptCollapsed}
-            >
-              {assistTranscriptCollapsed ? (
-                <PanelLeftOpen className="w-4 h-4" />
-              ) : (
-                <PanelLeftClose className="w-4 h-4" />
-              )}
-            </button>
+          <HeaderMoreMenu
+            appMode={appMode}
+            setAppMode={setAppMode}
+            assistTranscriptCollapsed={assistTranscriptCollapsed}
+            toggleAssistTranscriptCollapsed={toggleAssistTranscriptCollapsed}
+            windowAlwaysOnTop={windowAlwaysOnTop}
+            onToggleAlwaysOnTop={async () => {
+              const next = !windowAlwaysOnTop
+              setWindowAlwaysOnTop(next)
+              await window.electronAPI?.setAlwaysOnTop?.(next)
+            }}
+            windowClickThrough={windowClickThrough}
+            onToggleClickThrough={async () => {
+              const next = !windowClickThrough
+              setWindowClickThrough(next)
+              await window.electronAPI?.setClickThrough?.(next)
+            }}
+            contentProtection={contentProtection}
+            onToggleContentProtection={async () => {
+              const next = await window.electronAPI?.toggleContentProtection?.()
+              if (typeof next === 'boolean') setContentProtection(next)
+            }}
+            stealthDisguise={stealthDisguise}
+            onToggleStealthDisguise={async () => {
+              const next = await window.electronAPI?.toggleStealthDisguise?.()
+              if (typeof next === 'boolean') setStealthDisguise(next)
+            }}
+            onOpenKnowledge={() => setKbDrawerOpen(true)}
+            onOpenSettings={toggleSettings}
+            onOpenShortcuts={() => setShortcutsOpen(true)}
+            onOpenOnboarding={() => setOnboardingOpen(true)}
+            onOpenDualDevice={() => setDualDeviceOpen(true)}
+            hasElectron={Boolean(window.electronAPI)}
+          />
+
+          {window.electronAPI && (
+            <div className="flex items-center gap-0.5 pl-1 ml-0.5 border-l border-black/[0.08] dark:border-white/[0.1]">
+              <button
+                type="button"
+                onClick={() => window.electronAPI?.minimizeWindow()}
+                className="inline-flex items-center justify-center w-7 h-7 rounded-[8px] hover:bg-apple-fill text-text-muted hover:text-text-primary transition-colors duration-150"
+                title={`最小化到托盘 (${shortcuts.hideOrShowWindow?.key?.replace('CommandOrControl', 'Ctrl') || 'Ctrl+B'})`}
+                aria-label="最小化窗口"
+              >
+                <Minus className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (windowCloseToTray) {
+                    void window.electronAPI?.hideWindow?.()
+                  } else {
+                    void window.electronAPI?.quitApp()
+                  }
+                }}
+                className="inline-flex items-center justify-center w-7 h-7 rounded-[8px] hover:bg-accent-red/90 text-text-muted hover:text-white transition-colors duration-150"
+                title={windowCloseToTray ? '隐藏到托盘' : '退出'}
+                aria-label={windowCloseToTray ? '隐藏到托盘' : '退出应用'}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
           )}
-          <KnowledgeButton />
-        <button
-          type="button"
-          onClick={toggleSettings}
-          className="inline-flex items-center justify-center min-h-[32px] min-w-[32px] p-1.5 rounded-xl hover:bg-bg-tertiary/60 text-text-muted hover:text-text-primary transition-all duration-200 border border-transparent hover:border-bg-hover/40"
-          title="设置中心 (外观 / 偏好 / 模型 / 隐私 / 快捷键)"
-          aria-label="打开设置"
-        >
-          <Settings className="w-4 h-4" />
-        </button>
-        {window.electronAPI && (
-          <>
-            <button
-              type="button"
-              onClick={async () => {
-                const next = !windowAlwaysOnTop
-                setWindowAlwaysOnTop(next)
-                await window.electronAPI?.setAlwaysOnTop?.(next)
-              }}
-              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 ${
-                windowAlwaysOnTop
-                  ? 'bg-accent-blue/15 text-accent-blue hover:bg-accent-blue/25'
-                  : 'text-text-muted hover:bg-bg-hover/60 hover:text-text-primary'
-              }`}
-              title={`窗口置顶 (${shortcuts.toggleAlwaysOnTop?.key?.replace('CommandOrControl', 'Ctrl') || 'Ctrl+Shift+T'})`}
-              aria-label={windowAlwaysOnTop ? '取消窗口置顶' : '窗口置顶'}
-              aria-pressed={windowAlwaysOnTop}
-            >
-              {windowAlwaysOnTop ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={async () => {
-                const next = !windowClickThrough
-                setWindowClickThrough(next)
-                await window.electronAPI?.setClickThrough?.(next)
-              }}
-              className={`inline-flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 ${
-                windowClickThrough
-                  ? 'bg-accent-amber/20 text-accent-amber hover:bg-accent-amber/30'
-                  : 'text-text-muted hover:bg-bg-hover/60 hover:text-text-primary'
-              }`}
-              title={`鼠标穿透模式 (${shortcuts.toggleClickThrough?.key?.replace('CommandOrControl', 'Ctrl') || 'Ctrl+Shift+P'} 切换/退出)`}
-              aria-label={windowClickThrough ? '关闭鼠标穿透' : '开启鼠标穿透'}
-              aria-pressed={windowClickThrough}
-            >
-              <MousePointerClick className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => window.electronAPI?.minimizeWindow()}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-bg-hover/60 text-text-muted hover:text-text-primary transition-colors duration-150"
-              title={`最小化到托盘 (${shortcuts.hideOrShowWindow?.key?.replace('CommandOrControl', 'Ctrl') || 'Ctrl+B'})`}
-              aria-label="最小化窗口"
-            >
-              <Minus className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (windowCloseToTray) {
-                  void window.electronAPI?.hideWindow?.()
-                } else {
-                  void window.electronAPI?.quitApp()
-                }
-              }}
-              className="inline-flex items-center justify-center w-8 h-8 rounded-lg hover:bg-accent-red/80 text-text-muted hover:text-white transition-colors duration-150"
-              title={windowCloseToTray ? '隐藏到托盘' : '退出'}
-              aria-label={windowCloseToTray ? '隐藏到托盘' : '退出应用'}
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </>
-        )}
         </div>
       </header>
 
@@ -531,21 +535,18 @@ export default function App() {
             {mobileTab === 'transcript' ? <TranscriptionPanel /> : <AnswerPanel />}
           </div>
 
-          {/* 仅手机端：由服务端截本机主屏左半幅送 VL，手机不调用系统截图 */}
+          {/* 仅手机/平板端：由服务端截本机主屏左半幅送 VL，也可在电脑按 Ctrl+/ 静默触发 */}
           {mobileTab === 'answer' && (
-            <div className="md:hidden flex-shrink-0 px-3 py-3 border-t border-bg-tertiary bg-bg-secondary/95 backdrop-blur-sm">
+            <div className="md:hidden flex-shrink-0 px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] apple-separator-t apple-glass">
               <button
                 type="button"
                 disabled={serverScreenLoading}
                 onClick={handleServerScreenAsk}
-                className="w-full flex items-center justify-center gap-3 min-h-[52px] py-3.5 rounded-xl bg-accent-blue text-white text-base font-semibold shadow-sm disabled:opacity-60 active:scale-[0.99] transition-transform"
+                className="w-full flex items-center justify-center gap-2 min-h-[44px] py-2.5 rounded-full bg-accent-blue text-white text-[14px] font-semibold shadow-sm disabled:opacity-60 active:scale-[0.99] transition-transform"
               >
-                <MonitorSmartphone className="w-5 h-5 flex-shrink-0" />
-                {serverScreenLoading ? '截图审题提交中…' : '服务端截图审题'}
+                <MonitorSmartphone className="w-4 h-4 flex-shrink-0" />
+                {serverScreenLoading ? '截图审题提交中…' : '服务端截图审题（电脑按 Ctrl+/ 亦可）'}
               </button>
-              <p className="text-[10px] text-text-muted text-center mt-1.5 leading-snug px-0.5">
-                在后台子进程截主屏左半幅，该请求不写访问日志以减少终端抢焦点。若仍被终端打断，可用 <code className="text-[9px] bg-bg-tertiary px-0.5 rounded">IA_ACCESS_LOG=0</code> 启动后端关闭全部 HTTP 访问日志。须配置识图模型与屏幕录制权限。
-              </p>
             </div>
           )}
 
@@ -590,6 +591,9 @@ export default function App() {
 
       <SettingsDrawer />
       <KnowledgeDrawer />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <OnboardingSheet open={onboardingOpen} onClose={() => setOnboardingOpen(false)} />
+      <DualDeviceModal open={dualDeviceOpen} onClose={() => setDualDeviceOpen(false)} />
     </div>
   )
 }

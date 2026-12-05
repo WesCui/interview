@@ -1,17 +1,17 @@
 {
-  "name": "interview-pilot-desktop",
+  "name": "echonote-desktop",
   "version": "1.3.0",
-  "description": "InterviewPilot 智能面试实时助手 - Electron 桌面端",
+  "description": "EchoNote 智能声记助手 - Electron 桌面端",
   "author": "WesCui (Forked from powAu3/interview-assistant)",
-  "appDisplayName": "InterviewPilot",
+  "appDisplayName": "EchoNote",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "build:win": "electron-builder --win --x64"
   },
   "build": {
-    "appId": "com.wescui.interviewpilot",
-    "productName": "InterviewPilot",
+    "appId": "com.wescui.echonote",
+    "productName": "EchoNote",
     "electronDist": "node_modules/electron/dist",
     "asar": true,
     "directories": {
@@ -57,8 +57,8 @@
       "runAfterFinish": true,
       "installerIcon": "icon.ico",
       "uninstallerIcon": "icon.ico",
-      "shortcutName": "InterviewPilot",
-      "artifactName": "InterviewPilot-Setup-${version}.exe"
+      "shortcutName": "EchoNote",
+      "artifactName": "EchoNote-Setup-${version}.exe"
     }
   },
   "devDependencies": {

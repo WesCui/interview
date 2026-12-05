@@ -8,6 +8,7 @@ const apiMock = vi.hoisted(() => ({
   uploadResume: vi.fn(),
   deleteResume: vi.fn(),
   resumeOptimize: vi.fn(),
+  resumeOptimizeStructured: vi.fn(),
 }))
 
 vi.mock('@/lib/api', () => ({
@@ -20,6 +21,10 @@ vi.mock('@/lib/configSync', () => ({
 
 vi.mock('react-markdown', () => ({
   default: ({ children }: { children: string }) => <div>{children}</div>,
+}))
+
+vi.mock('@/components/resume/ResumeMount', () => ({
+  ResumeMountPanel: () => <div>resume-mount</div>,
 }))
 
 vi.mock('@/components/ResumeHistory', () => ({
@@ -77,64 +82,54 @@ describe('ResumeOptimizer', () => {
     fireEvent.change(screen.getByPlaceholderText('将招聘 JD 粘贴到这里...'), {
       target: { value: '负责后端服务、数据库设计和系统稳定性建设。' },
     })
-    expect(screen.getByRole('button', { name: '开始分析' })).toBeDisabled()
-    expect(apiMock.resumeOptimize).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '分析匹配度' })).toBeDisabled()
+    expect(apiMock.resumeOptimizeStructured).not.toHaveBeenCalled()
   })
 
-  it('copies the generated analysis result', async () => {
+  it('renders structured match score and accept/ignore suggestions', async () => {
     useInterviewStore.setState({
       config: {
         has_resume: true,
         position: '后端开发',
         language: 'Python',
         resume_active_filename: '张三_后端开发.pdf',
-        resume_active_history_id: 3,
       },
-      resumeOptResult: '### 综合建议\n- 强化项目 impact 描述',
     } as any)
-
-    render(<ResumeOptimizer />)
-
-    expect(screen.getByText('张三_后端开发.pdf')).toBeInTheDocument()
-    expect(screen.getByText('和主流程、模拟练习共用同一份简历历史与当前挂载记录。')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: '复制' }))
-
-    await waitFor(() => {
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith('### 综合建议\n- 强化项目 impact 描述')
+    apiMock.resumeOptimizeStructured.mockResolvedValue({
+      ok: true,
+      match_score: 78,
+      hit_keywords: ['Python', 'Redis'],
+      missing_keywords: ['Kubernetes'],
+      suggestions: [
+        {
+          id: 'sug-1',
+          section: '项目经历',
+          original: '负责缓存优化',
+          revised: '主导 Redis 多级缓存改造，P99 延迟降低 40%',
+          reason: '补充量化指标',
+        },
+      ],
     })
-  })
-
-  it('copies only the rewrite suggestions when that section exists', async () => {
-    useInterviewStore.setState({
-      config: {
-        has_resume: true,
-        position: '后端开发',
-        language: 'Python',
-        resume_active_filename: '张三_后端开发.pdf',
-        resume_active_history_id: 3,
-      },
-      resumeOptResult: [
-        '## 📊 JD 关键能力抽取',
-        '- Python',
-        '',
-        '## 🎯 命中 / 缺失分析',
-        '- **Python** — L1',
-        '',
-        '## ✏️ 简历改写建议',
-        '#### 建议 1 — 强化量化结果',
-        '- 引用: **L1** / "负责接口优化"',
-        '- 改写: 负责接口优化，将 p95 延迟降低 35%。',
-      ].join('\n'),
-    } as any)
 
     render(<ResumeOptimizer />)
 
-    fireEvent.click(screen.getByRole('button', { name: '复制改写建议' }))
+    fireEvent.change(screen.getByPlaceholderText('将招聘 JD 粘贴到这里...'), {
+      target: { value: '熟悉 Python、Redis、Kubernetes' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: '分析匹配度' }))
+
+    await waitFor(() => expect(screen.getByText('78%')).toBeInTheDocument())
+    expect(screen.getByText('Kubernetes')).toBeInTheDocument()
+    expect(screen.getByText('主导 Redis 多级缓存改造，P99 延迟降低 40%')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: '采纳' }))
+    expect(screen.getByRole('button', { name: '已采纳' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /复制已采纳/ }))
 
     await waitFor(() => {
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.stringContaining('#### 建议 1'))
-      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(expect.not.stringContaining('JD 关键能力抽取'))
+      expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+        '【项目经历】\n主导 Redis 多级缓存改造，P99 延迟降低 40%',
+      )
     })
   })
 })

@@ -46,6 +46,7 @@ def init_db():
         """)
         _ensure_column(conn, "question_records", "qa_id", "TEXT")
         _ensure_column(conn, "question_records", "candidate_answer", "TEXT")
+        _ensure_column(conn, "question_records", "bookmarked", "INTEGER DEFAULT 0")
         try:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_question_records_qa_id ON question_records(qa_id)")
         except Exception:
@@ -278,3 +279,126 @@ def reset_all():
         conn.execute("DELETE FROM question_records")
         conn.commit()
         conn.close()
+
+
+def set_bookmark(record_id: int, bookmarked: bool) -> bool:
+    with _db_lock:
+        conn = _get_conn()
+        cur = conn.execute(
+            "UPDATE question_records SET bookmarked = ? WHERE id = ?",
+            (1 if bookmarked else 0, record_id),
+        )
+        conn.commit()
+        updated = cur.rowcount > 0
+        conn.close()
+        return updated
+
+
+def get_mistakes(session_types: Optional[tuple[str, ...]] = None, limit: int = 50) -> list[dict]:
+    where_sql, params = _session_type_where(session_types)
+    mistake_clause = "(COALESCE(bookmarked, 0) = 1 OR (score IS NOT NULL AND score < 6))"
+    full_where = f"{where_sql} AND {mistake_clause}" if where_sql else f" WHERE {mistake_clause}"
+    with _db_lock:
+        conn = _get_conn()
+        rows = conn.execute(
+            f"SELECT * FROM question_records{full_where} ORDER BY created_at DESC LIMIT ?",
+            [*params, limit],
+        ).fetchall()
+        conn.close()
+
+    items = []
+    for row in rows:
+        try:
+            tags = json.loads(row["tags"]) if row["tags"] else []
+        except Exception:
+            tags = []
+        items.append({
+            "id": row["id"],
+            "session_type": row["session_type"],
+            "question": row["question"],
+            "answer": row["answer"],
+            "candidate_answer": row["candidate_answer"] if "candidate_answer" in row.keys() else "",
+            "score": row["score"],
+            "tags": tags,
+            "bookmarked": bool(row["bookmarked"]) if "bookmarked" in row.keys() else False,
+            "created_at": row["created_at"],
+        })
+    return items
+
+
+def get_overview(session_types: Optional[tuple[str, ...]] = None) -> dict:
+    where_sql, params = _session_type_where(session_types)
+    with _db_lock:
+        conn = _get_conn()
+        rows = conn.execute(
+            f"SELECT session_type, score, tags, created_at FROM question_records{where_sql} ORDER BY created_at ASC",
+            params,
+        ).fetchall()
+        conn.close()
+
+    now = time.time()
+    week_ago = now - 7 * 86400
+    all_scores: list[float] = []
+    recent_scores: list[float] = []
+    older_scores: list[float] = []
+    practice_count = 0
+    assist_count = 0
+    daily: dict[str, list[float]] = {}
+    tag_stats: dict[str, list[float]] = {}
+
+    for row in rows:
+        if row["session_type"] == "practice":
+            practice_count += 1
+        elif row["session_type"] == "assist":
+            assist_count += 1
+        score = row["score"]
+        created_at = row["created_at"] or 0
+        if score is not None:
+            s = float(score)
+            all_scores.append(s)
+            if created_at >= week_ago:
+                recent_scores.append(s)
+            else:
+                older_scores.append(s)
+            day = time.strftime("%m-%d", time.localtime(created_at))
+            daily.setdefault(day, []).append(s)
+            try:
+                tags = json.loads(row["tags"]) if row["tags"] else []
+            except Exception:
+                tags = []
+            for tag in tags:
+                tag_stats.setdefault(tag, []).append(s)
+
+    overall_avg = round(sum(all_scores) / len(all_scores), 1) if all_scores else None
+    delta_7d = None
+    if recent_scores and older_scores:
+        delta_7d = round((sum(recent_scores) / len(recent_scores)) - (sum(older_scores) / len(older_scores)), 1)
+
+    weak_tags = sorted(
+        [
+            {"tag": t, "avg_score": round(sum(vals) / len(vals), 1), "count": len(vals)}
+            for t, vals in tag_stats.items()
+        ],
+        key=lambda x: (x["avg_score"], -x["count"]),
+    )[:5]
+
+    trend_series = [
+        {"date": d, "avg_score": round(sum(vals) / len(vals), 1), "count": len(vals)}
+        for d, vals in list(daily.items())[-14:]
+    ]
+
+    recommendation = None
+    if weak_tags:
+        top_weak = weak_tags[0]["tag"]
+        recommendation = f"建议优先练 3 道「{top_weak}」，预计 10 分钟"
+
+    return {
+        "overall_avg": overall_avg,
+        "delta_7d": delta_7d,
+        "total_count": len(rows),
+        "practice_count": practice_count,
+        "assist_count": assist_count,
+        "weak_tags": weak_tags,
+        "trend_series": trend_series,
+        "recommendation": recommendation,
+    }

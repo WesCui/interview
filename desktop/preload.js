@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setClickThrough: (enabled) => ipcRenderer.invoke('set-click-through', enabled),
   setWindowOpacity: (opacity) => ipcRenderer.invoke('set-window-opacity', opacity),
   toggleContentProtection: () => ipcRenderer.invoke('toggle-content-protection'),
+  toggleStealthDisguise: () => ipcRenderer.invoke('toggle-stealth-disguise'),
   getWindowState: () => ipcRenderer.invoke('get-window-state'),
   onWindowState: (listener) => {
     const wrapped = (_event, payload) => listener(payload);

@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -16,7 +14,9 @@ body,
   height: 100%;
   width: 100%;
   overflow: hidden;
-  font-family: 'Plus Jakarta Sans', 'Noto Sans SC', system-ui, -apple-system, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC', 'Microsoft YaHei UI', 'Segoe UI', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 html.overlay-window,
@@ -52,81 +52,109 @@ code, pre, .font-mono {
 
 :root,
 [data-theme='vscode-light-plus'] {
-  --c-bg-primary: 255 255 255;
-  --c-bg-secondary: 243 243 243;
-  --c-bg-tertiary: 237 237 237;
-  --c-bg-hover: 228 228 228;
-  --c-text-primary: 30 30 30;
-  --c-text-secondary: 80 80 80;
-  --c-text-muted: 110 110 110;
-  --c-accent-blue: 0 92 197;
-  --c-accent-green: 16 124 16;
-  --c-accent-red: 196 43 28;
-  --c-accent-amber: 184 134 11;
-  --c-scrollbar-thumb: 180 180 180;
-  --c-scrollbar-thumb-hover: 150 150 150;
-  --c-selection-bg: 0 95 184;
+  --c-bg-primary: 245 245 247;
+  --c-bg-secondary: 255 255 255;
+  --c-bg-tertiary: 235 235 240;
+  --c-bg-hover: 225 225 230;
+  --c-text-primary: 29 29 31;
+  --c-text-secondary: 110 110 115;
+  --c-text-muted: 142 142 147;
+  --c-accent-blue: 0 113 227;
+  --c-accent-green: 52 199 89;
+  --c-accent-red: 255 59 48;
+  --c-accent-amber: 255 149 0;
+  --c-scrollbar-thumb: 199 199 204;
+  --c-scrollbar-thumb-hover: 174 174 178;
+  --c-selection-bg: 0 113 227;
   --c-selection-fg: 255 255 255;
-  --c-md-code-bg: 240 240 240;
-  --c-md-pre-bg: 246 248 250;
-  --c-md-pre-border: 220 220 220;
-  --c-md-strong: 30 30 30;
-  --c-md-blockquote: 80 80 80;
-  --c-code-shell-bg: 246 248 250;
-  --c-code-header-bg: 237 241 245;
-  --c-code-inline-bg: 234 242 250;
-  --c-code-inline-fg: 12 99 141;
-  --c-surface-panel: 248 248 248;
+  --c-md-code-bg: 242 242 247;
+  --c-md-pre-bg: 249 249 251;
+  --c-md-pre-border: 229 229 234;
+  --c-md-strong: 29 29 31;
+  --c-md-blockquote: 110 110 115;
+  --c-code-shell-bg: 249 249 251;
+  --c-code-header-bg: 242 242 247;
+  --c-code-inline-bg: 235 243 254;
+  --c-code-inline-fg: 0 102 204;
+  --c-surface-panel: 255 255 255;
   --c-surface-elevated: 255 255 255;
-  --c-surface-glass: 249 250 252;
-  --c-border-subtle: 207 214 223;
-  --c-border-strong: 150 163 180;
-  --c-console-shell-bg: 250 252 255;
-  --c-console-header-bg: 235 241 248;
-  --c-timeline-rail: 187 198 214;
+  --c-surface-glass: 255 255 255;
+  --c-border-subtle: 216 216 220;
+  --c-border-strong: 174 174 178;
+  --c-console-shell-bg: 255 255 255;
+  --c-console-header-bg: 245 245 247;
+  --c-timeline-rail: 209 209 214;
   --c-overlay-backdrop: 255 255 255;
-  --c-overlay-border: 0 92 197;
-  --c-lyric-shell-bg: 247 250 253;
-  --c-lyric-shell-border: 125 170 224;
+  --c-overlay-border: 0 113 227;
+  --c-lyric-shell-bg: 255 255 255;
+  --c-lyric-shell-border: 216 216 220;
+
+  --apple-canvas: #F5F5F7;
+  --apple-surface: #FFFFFF;
+  --apple-elevated: rgba(255, 255, 255, 0.78);
+  --apple-fill: rgba(120, 120, 128, 0.12);
+  --apple-fill-hover: rgba(120, 120, 128, 0.18);
+  --apple-separator: rgba(60, 60, 67, 0.12);
+  --apple-label-primary: #1D1D1F;
+  --apple-label-secondary: #6E6E73;
+  --apple-label-tertiary: #AEAEB2;
+  --apple-accent: #0071E3;
+  --apple-green: #34C759;
+  --apple-orange: #FF9500;
+  --apple-red: #FF3B30;
 }
 
 [data-theme='vscode-dark-plus'] {
-  --c-bg-primary: 15 15 18;
-  --c-bg-secondary: 26 26 36;
-  --c-bg-tertiary: 36 36 58;
-  --c-bg-hover: 42 42 68;
-  --c-text-primary: 226 232 240;
-  --c-text-secondary: 148 163 184;
-  --c-text-muted: 100 116 139;
-  --c-accent-blue: 99 102 241;
-  --c-accent-green: 34 197 94;
-  --c-accent-red: 239 68 68;
-  --c-accent-amber: 245 158 11;
-  --c-scrollbar-thumb: 51 65 85;
-  --c-scrollbar-thumb-hover: 71 85 105;
-  --c-selection-bg: 99 102 241;
+  --c-bg-primary: 0 0 0;
+  --c-bg-secondary: 28 28 30;
+  --c-bg-tertiary: 44 44 46;
+  --c-bg-hover: 58 58 60;
+  --c-text-primary: 245 245 247;
+  --c-text-secondary: 152 152 157;
+  --c-text-muted: 99 99 102;
+  --c-accent-blue: 10 132 255;
+  --c-accent-green: 48 209 88;
+  --c-accent-red: 255 69 58;
+  --c-accent-amber: 255 159 10;
+  --c-scrollbar-thumb: 72 72 74;
+  --c-scrollbar-thumb-hover: 99 99 102;
+  --c-selection-bg: 10 132 255;
   --c-selection-fg: 255 255 255;
-  --c-md-code-bg: 30 41 59;
-  --c-md-pre-bg: 15 23 42;
-  --c-md-pre-border: 30 41 59;
-  --c-md-strong: 226 232 240;
-  --c-md-blockquote: 148 163 184;
-  --c-code-shell-bg: 11 18 32;
-  --c-code-header-bg: 17 26 46;
-  --c-code-inline-bg: 27 36 56;
-  --c-code-inline-fg: 219 234 254;
-  --c-surface-panel: 22 25 38;
-  --c-surface-elevated: 29 33 49;
-  --c-surface-glass: 23 28 44;
-  --c-border-subtle: 62 77 104;
-  --c-border-strong: 99 115 146;
-  --c-console-shell-bg: 10 16 28;
-  --c-console-header-bg: 18 25 44;
-  --c-timeline-rail: 87 102 132;
-  --c-overlay-backdrop: 14 18 29;
-  --c-overlay-border: 129 140 248;
-  --c-lyric-shell-bg: 21 26 41;
-  --c-lyric-shell-border: 129 140 248;
+  --c-md-code-bg: 44 44 46;
+  --c-md-pre-bg: 28 28 30;
+  --c-md-pre-border: 56 56 58;
+  --c-md-strong: 245 245 247;
+  --c-md-blockquote: 152 152 157;
+  --c-code-shell-bg: 22 22 24;
+  --c-code-header-bg: 34 34 36;
+  --c-code-inline-bg: 44 44 46;
+  --c-code-inline-fg: 147 197 253;
+  --c-surface-panel: 28 28 30;
+  --c-surface-elevated: 44 44 46;
+  --c-surface-glass: 28 28 30;
+  --c-border-subtle: 56 56 58;
+  --c-border-strong: 84 84 88;
+  --c-console-shell-bg: 22 22 24;
+  --c-console-header-bg: 28 28 30;
+  --c-timeline-rail: 72 72 74;
+  --c-overlay-backdrop: 28 28 30;
+  --c-overlay-border: 10 132 255;
+  --c-lyric-shell-bg: 28 28 30;
+  --c-lyric-shell-border: 56 56 58;
+
+  --apple-canvas: #000000;
+  --apple-surface: #1C1C1E;
+  --apple-elevated: rgba(44, 44, 46, 0.78);
+  --apple-fill: rgba(120, 120, 128, 0.24);
+  --apple-fill-hover: rgba(120, 120, 128, 0.34);
+  --apple-separator: rgba(84, 84, 88, 0.6);
+  --apple-label-primary: #F5F5F7;
+  --apple-label-secondary: #98989D;
+  --apple-label-tertiary: #636366;
+  --apple-accent: #0A84FF;
+  --apple-green: #30D158;
+  --apple-orange: #FF9F0A;
+  --apple-red: #FF453A;
 }
 
 [data-theme='vscode-dark-hc'] {
@@ -2439,5 +2467,64 @@ select:focus-visible {
 @media (max-width: 640px) {
   .practice-active-interviewer {
     --vi-size: 8.25rem;
+  }
+}
+
+/* ========== Apple HIG Surface & Motion Utilities ========== */
+.apple-glass {
+  background: var(--apple-elevated, rgb(var(--c-bg-secondary) / 0.8));
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+.apple-card {
+  background: var(--apple-surface, rgb(var(--c-bg-secondary)));
+  border: 0.5px solid var(--apple-separator, rgb(var(--c-border-subtle) / 0.5));
+  border-radius: 16px;
+}
+
+.apple-separator-b {
+  border-bottom: 0.5px solid var(--apple-separator, rgb(var(--c-border-subtle) / 0.5));
+}
+
+.apple-separator-t {
+  border-top: 0.5px solid var(--apple-separator, rgb(var(--c-border-subtle) / 0.5));
+}
+
+.apple-sheet-enter {
+  animation: apple-sheet-in 320ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.apple-popover-enter {
+  animation: apple-popover-in 200ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@keyframes apple-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes apple-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
